@@ -1,0 +1,18 @@
+{
+  "name": "oqtopus-animation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Procedural SVG character animation of the OQTOPUS logo",
+  "type": "module",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "build": "node scripts/build-standalone.mjs",
+    "verify": "node scripts/verify-geometry.mjs",
+    "capture": "node scripts/build-standalone.mjs && node scripts/capture.mjs",
+    "calibrate": "node scripts/calibrate.mjs",
+    "gif": "node scripts/export-gif.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.0"
+  }
+}
