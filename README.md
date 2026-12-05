@@ -125,7 +125,7 @@ For details on use of the artwork, please see the [style guide](OQTOPUS_GUIDELIN
 
 ## Animation
 
-The OQTOPUS mascot as a procedural SVG animation. It comes as a [standalone animated SVG](./animation/oqtopus-animated.svg), a zero-dependency ES module, an interactive viewer, and transparent GIF samples. See the [animation README](./animation/README.md) for usage.
+The OQTOPUS mascot as a procedural SVG animation. It comes as a [standalone animated SVG](./animation/oqtopus-animated.svg), a zero-dependency ES module, an interactive viewer, and transparent GIF samples of 9 motions (look up, curious, happy, doze and more). See the [animation README](./animation/README.md) for usage.
 
 <table>
     <tr>
@@ -141,6 +141,18 @@ The OQTOPUS mascot as a procedural SVG animation. It comes as a [standalone anim
         <td><img src="./animation/samples/oqtopus-blink.gif" width="120"></td>
         <td><img src="./animation/samples/oqtopus-turn.gif" width="120"></td>
         <td><img src="./animation/samples/oqtopus-swim.gif" width="120"></td>
+    </tr>
+    <tr>
+        <th>lookUp</th>
+        <th>curious</th>
+        <th>happy</th>
+        <th>doze</th>
+    </tr>
+    <tr>
+        <td><img src="./animation/samples/oqtopus-lookup.gif" width="120"></td>
+        <td><img src="./animation/samples/oqtopus-curious.gif" width="120"></td>
+        <td><img src="./animation/samples/oqtopus-happy.gif" width="120"></td>
+        <td><img src="./animation/samples/oqtopus-doze.gif" width="120"></td>
     </tr>
 </table>
 

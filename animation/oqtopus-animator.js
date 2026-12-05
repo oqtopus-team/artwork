@@ -22,7 +22,7 @@ export const PALETTE = Object.freeze({
   eye: '#ffffff',
 });
 
-export const MODES = Object.freeze(['showcase', 'idle', 'blink', 'turn', 'swim']);
+export const MODES = Object.freeze(['showcase', 'idle', 'blink', 'turn', 'swim', 'lookUp', 'curious', 'happy', 'doze']);
 
 /** Loop length (seconds) of every mode. All periodic sub-motions divide it. */
 export const MODE_DURATIONS = Object.freeze({
@@ -31,6 +31,10 @@ export const MODE_DURATIONS = Object.freeze({
   blink: 4,
   turn: 8,
   swim: 3.2,
+  lookUp: 5,
+  curious: 5,
+  happy: 3.2,
+  doze: 6,
 });
 
 // ---------------------------------------------------------------------------
@@ -494,6 +498,41 @@ function evaluatePose(state, lag, cfg) {
     T.dist *= 1 + idleAmt * 0.018 * Math.sin(ph + 0.6);
   });
 
+  // --- Expressive parameters (all default to 0 = no effect) ---------------
+  pose.eyes.lat0 = pose.eyes.lat;
+  pose.eyes.yaw += clamp(state.gaze ?? 0, -1, 1) * 9;
+  const lookUp = clamp(state.lookUp ?? 0, -0.5, 1);
+  if (lookUp !== 0) {
+    // Eyes climb the dome; the front view also stretches up a little.
+    pose.eyes.lat += lookUp * lerp(12, 26, turn);
+    // Keep the eye-to-eye distance as they climb (spread shrinks with cos lat).
+    pose.eyes.spread *= clamp(Math.cos(pose.eyes.lat0 * DEG) / Math.cos(pose.eyes.lat * DEG), 0.8, 1.6);
+    head.rh *= 1 + 0.035 * lookUp * turn;
+    head.rw *= 1 - 0.015 * lookUp * turn;
+  }
+  const squash = state.squash ?? 0;
+  head.rw *= 1 + 0.06 * squash;
+  head.rh *= 1 - 0.07 * squash;
+  const lookVel = state.lookUpVelocity ?? 0;
+  const lean = state.lean ?? 0;
+  const leanVel = state.leanVelocity ?? 0;
+  const flare = state.flare ?? 0;
+  const fanMean = pose.tentacles.reduce((acc, T) => acc + T.ang, 0) / pose.tentacles.length;
+  pose.tentacles.forEach((T, i) => {
+    // Lagged copies give buoyant follow-through on the trailing tentacles.
+    const lagT = 0.07 + 0.035 * i;
+    const lu = clamp(lookUp - lookVel * lagT, -0.5, 1);
+    const ln = lean - leanVel * lagT;
+    // Body rotations (lean / pitch) are applied to the whole group; the
+    // tentacles counter-rotate by half so they keep hanging with gravity.
+    T.ang -= 0.5 * (ln + pitchAngle(lu, turn));
+    T.dist *= 1 + 0.05 * Math.max(lu, 0) * (1 - 0.4 * turn);
+    if (lu > 0) T.ang = 90 + (T.ang - 90) * (1 - 0.08 * lu * turn);
+    // Fan flare (+) / gather (−).
+    T.ang = fanMean + (T.ang - fanMean) * (1 + 0.2 * flare);
+    T.dist *= 1 + 0.07 * flare;
+    T.curl *= 1 + 0.9 * flare;
+  });
   // Swim stroke.
   const swimAmt = state.swimAmount ?? 0;
   if (swimAmt > 0) {
@@ -526,6 +565,11 @@ function evaluatePose(state, lag, cfg) {
   return pose;
 }
 
+/** Body pitch (degrees) for a lookUp amount: tilts back in the side view. */
+function pitchAngle(lookUp, turn) {
+  return -lookUp * lerp(18, 3, turn);
+}
+
 function chromaTransform(pose) {
   const ch = pose.chroma;
   const pivot = pt(pose.head.cx + ch.px, pose.head.cy + ch.py);
@@ -546,6 +590,8 @@ const LID_HALF_WIDTH = 0.107;
 const LID_HALF_THICKNESS = 0.0125;
 /** Cubic Bézier circle constant: 4/3·(√2 − 1). */
 const KAPPA = 0.5522847498;
+/** Upward arc depth of a smiling closed eye, as a fraction of the head radius. */
+const SMILE_ARC = 0.04;
 
 /**
  * Eyes on the spherical face, each a closed 4-segment cubic Bézier loop in
@@ -566,15 +612,25 @@ const KAPPA = 0.5522847498;
  *   lidTilt   lid rotation following the head's 3D slope (0° at the front)
  * plus cos(longitude) foreshortening, so the far eye is narrower and finer.
  */
-function eyeGeometry(pose, headCenter, blink) {
+function eyeGeometry(pose, headCenter, blink, smile = 0) {
   const e = pose.eyes;
   const R = (pose.head.rw + pose.head.rh) / 2;
   const lat = e.lat * DEG;
-  const b = clamp(blink);
+  // A smile closes the eye too, but into an upward "⌒" arc: the lower lid
+  // (cheek) leads, the lids meet higher and the arc sag is negated. `sw`
+  // blends the blink-style and smile-style closures continuously.
+  const sm = clamp(smile);
+  const b = Math.max(clamp(blink), sm);
+  const sw = b > 0 ? clamp(sm / b) : 0;
   // Easing per feature: upper lid fast, lower lid slow, width and arc late.
-  const eU = 1 - Math.pow(1 - b, 1.7);
-  const eL = Math.pow(b, 2.2);
+  const fast = 1 - Math.pow(1 - b, 1.7);
+  const slow = Math.pow(b, 2.2);
+  const eU = lerp(fast, slow, sw);
+  const eL = lerp(slow, fast, sw);
   const eW = b * b;
+  // Looking up/down slides the eyes along the sphere; they foreshorten
+  // vertically as they move away from the view-facing latitude.
+  const vf = clamp(Math.cos(lat) / Math.cos((e.lat0 ?? e.lat) * DEG), 0.7, 1.05);
   const out = [];
   for (const sgn of [-1, 1]) {
     const lon = (e.yaw + sgn * e.spread) * DEG;
@@ -584,12 +640,14 @@ function eyeGeometry(pose, headCenter, blink) {
     const cl = Math.max(Math.cos(lon), 0.2);
     const f = 0.45 + 0.55 * cl;
     const rx0 = e.rx * R * f;
-    const ry0 = e.ry * R * f;
+    const ry0 = e.ry * R * f * vf;
 
-    const rxClosed = LID_HALF_WIDTH * R * cl * e.lidScale;
-    const tC = LID_HALF_THICKNESS * R * (0.8 + 0.2 * cl);
-    const sag = e.lidSag * R * eW;
-    const yLine = 0.3 * ry0; // where the lids meet (below centre: upper lid travels further)
+    const rxClosed = LID_HALF_WIDTH * R * cl * e.lidScale * lerp(1, 0.92, sw);
+    const tC = LID_HALF_THICKNESS * R * (0.8 + 0.2 * cl) * lerp(1, 1.35, sw);
+    const sag = lerp(e.lidSag, -SMILE_ARC, sw) * R * eW;
+    // Where the lids meet: below centre for a blink (upper lid travels
+    // further), slightly above it for a smile (cheeks push up).
+    const yLine = lerp(0.3, -0.1, sw) * ry0;
 
     const rx = lerp(rx0, rxClosed, eW);
     const yC = yLine * eU; // corners sink with the closing line
@@ -616,7 +674,7 @@ function eyeGeometry(pose, headCenter, blink) {
     out.push({
       cx: c.x,
       cy: c.y,
-      rot: e.lidTilt * b,
+      rot: e.lidTilt * b * (1 - sw),
       local: localSegs,
       rx,
       ry: (yBot - yTop) / 2,
@@ -707,10 +765,10 @@ export function computeGeometry(state = {}, cfg = DEFAULT_CONFIG) {
   // Containment offset is solved on the *open* eyes and applied unchanged
   // at every blink amount, so blinking never slides an eye sideways. A
   // second pass is only a safety net for the (smaller) lid shapes.
-  const openEyes = eyeGeometry(bluePose, core, 0);
+  const openEyes = eyeGeometry(bluePose, core, 0, 0);
   const solved = openEyes.map((e) => ({ ...e }));
   keepEyesInside(solved, heads);
-  const eyes = eyeGeometry(bluePose, core, state.blink ?? 0).map((e, i) => ({
+  const eyes = eyeGeometry(bluePose, core, state.blink ?? 0, state.smile ?? 0).map((e, i) => ({
     ...e,
     cx: e.cx + solved[i].cx - openEyes[i].cx,
     cy: e.cy + solved[i].cy - openEyes[i].cy,
@@ -729,8 +787,8 @@ export function computeGeometry(state = {}, cfg = DEFAULT_CONFIG) {
     eyes,
     transform: {
       x: state.x ?? 0,
-      y: state.y ?? 0,
-      rot: state.rot ?? 0,
+      y: (state.y ?? 0) - clamp(state.lookUp ?? 0, -0.5, 1) * lerp(8, 16, turn),
+      rot: (state.rot ?? 0) + (state.lean ?? 0) + pitchAngle(clamp(state.lookUp ?? 0, -0.5, 1), turn),
       cx: core.x,
       cy: core.y,
     },
@@ -793,6 +851,78 @@ const BLINK_TIMES = {
   turn: [3.4],
   swim: [],
   showcase: [3.4, 6.5, 7.9, 11.1],
+  lookUp: [2.45],
+  curious: [2.15],
+  happy: [],
+  doze: [],
+};
+
+const sinT = (t, period, phase = 0) => Math.sin(TAU * (t / period) + phase);
+
+/**
+ * Expressive mode timelines: loop time → partial state. Every channel is
+ * periodic in the mode's duration (keyframes start and end on the same
+ * value), so the loops are seamless.
+ */
+const EXPRESSIONS = {
+  // Anticipation dip → crane up → curious hold (+ blink) → settle. 3/4 view
+  // so both the head pitch and the upward gaze read clearly.
+  lookUp: (t) => ({
+    turn: 0.2,
+    lookUp: segmentValue(t, [
+      [0, 0],
+      [0.45, -0.18],
+      [1.5, 1],
+      [3.5, 1],
+      [4.5, 0],
+      [5, 0],
+    ]),
+  }),
+  // Thinking: tilt the head, glance and look up slightly with it, hold, return.
+  curious: (t) => {
+    const lean = segmentValue(t, [
+      [0, 0],
+      [0.6, 0],
+      [1.3, 13],
+      [3.1, 13],
+      [3.9, 0],
+      [5, 0],
+    ]);
+    return { turn: 1, lean, gaze: (lean / 13) * 0.8, lookUp: (lean / 13) * 0.2 };
+  },
+  // Two joyful bounces per loop: squash on the ground, stretch on take-off,
+  // tentacles flare at the apex and gather on landing; smiling ⌒ ⌒ eyes.
+  happy: (t) => {
+    const q = wrap01(t / 1.6 - 0.82); // q = 0 at touchdown
+    const G = 0.36; // ground share of the bounce
+    let h = 0;
+    let squash = 0;
+    let flare = 0;
+    if (q < G) {
+      const g = Math.sin((Math.PI * q) / G);
+      squash = 0.9 * g;
+      flare = -0.6 * g;
+    } else {
+      const u = (q - G) / (1 - G);
+      h = Math.sin(Math.PI * u);
+      squash = -0.55 * Math.sin(Math.PI * clamp(u / 0.45)) * (u < 0.45 ? 1 : 0);
+      flare = Math.sin(Math.PI * u);
+    }
+    const smile = segmentValue(t, [
+      [0, 0.35],
+      [0.5, 1],
+      [2.7, 1],
+      [3.2, 0.35],
+    ]);
+    return { turn: 1, y: -80 * h, squash, flare, smile, lean: 4 * sinT(t, 3.2), idleAmount: 0.4 };
+  },
+  // Sleepy: heavy lids breathing between 0.85 and 1, slow nod, slow drift.
+  doze: (t) => ({
+    turn: 0.85,
+    blink: 0.925 + 0.075 * sinT(t, 6, -Math.PI / 2),
+    lookUp: -0.22 - 0.13 * (0.5 - 0.5 * Math.cos(TAU * (t / 6))),
+    lean: 2.5 * sinT(t, 6, -1),
+  }),
 };
 
 function floatMotion(idlePhase, amt = 1) {
@@ -802,7 +932,14 @@ function floatMotion(idlePhase, amt = 1) {
 
 /**
  * Deterministic animation state for a mode at time `t` (seconds).
- * Options: { turnOverride, extraBlinks: [absoluteTime] }
+ * Options: { turnOverride, lookUpOverride, extraBlinks: [absoluteTime] }
+ *
+ * State channels (all optional, default 0 unless noted):
+ *   turn 0..1 (side → front), turnVelocity, blink 0..1, smile 0..1,
+ *   lookUp −0.5..1 (+ lookUpVelocity), lean (deg, + leanVelocity),
+ *   gaze −1..1, squash −1..1, flare −1..1,
+ *   idlePhase / idleAmount (default 1), swimPhase / swimAmount / swimCycles,
+ *   x, y, rot (group offset / rotation).
  */
 export function getModeState(mode, t, opts = {}) {
   const duration = MODE_DURATIONS[mode] ?? MODE_DURATIONS.showcase;
@@ -820,8 +957,23 @@ export function getModeState(mode, t, opts = {}) {
     rot: 0,
   };
 
-  const idlePeriod = mode === 'swim' ? 3.2 : 4;
+  const idlePeriod = { swim: 3.2, lookUp: 5, curious: 5, happy: 3.2, doze: 6 }[mode] ?? 4;
   state.idlePhase = lt / idlePeriod;
+
+  const expr = EXPRESSIONS[mode];
+  if (expr) {
+    const cur = expr(lt);
+    const wrapT = (x) => ((x % duration) + duration) % duration;
+    const h = 1 / 240;
+    const a = expr(wrapT(lt - h));
+    const b = expr(wrapT(lt + h));
+    for (const [k, v] of Object.entries(cur)) {
+      if (k === 'y') state.y += v;
+      else state[k] = v;
+    }
+    state.lookUpVelocity = ((b.lookUp ?? 0) - (a.lookUp ?? 0)) / (2 * h);
+    state.leanVelocity = ((b.lean ?? 0) - (a.lean ?? 0)) / (2 * h);
+  }
 
   if (mode === 'turn' || mode === 'showcase') {
     const keys = TURN_KEYS[mode];
@@ -845,6 +997,10 @@ export function getModeState(mode, t, opts = {}) {
   }
 
   for (const bt of BLINK_TIMES[mode] ?? []) state.blink = Math.max(state.blink, blinkCurve(lt - bt));
+  if (opts.lookUpOverride !== undefined && opts.lookUpOverride !== null) {
+    state.lookUp = clamp(opts.lookUpOverride, -0.5, 1);
+    state.lookUpVelocity = 0;
+  }
   for (const bt of opts.extraBlinks ?? []) state.blink = Math.max(state.blink, blinkCurve(t - bt));
 
   if (opts.turnOverride !== undefined && opts.turnOverride !== null) {
@@ -981,6 +1137,7 @@ export class OqtopusAnimator {
     this.speed = opts.speed ?? 1;
     this.time = 0;
     this.turnOverride = null;
+    this.lookUpOverride = null;
     this.extraBlinks = [];
     this.playing = false;
     this._raf = null;
@@ -1017,6 +1174,13 @@ export class OqtopusAnimator {
     return this;
   }
 
+  /** Force a lookUp value in [-0.5,1] (null releases control back to the mode). */
+  setLookUpOverride(v) {
+    this.lookUpOverride = v === null || v === undefined ? null : clamp(Number(v), -0.5, 1);
+    this.render();
+    return this;
+  }
+
   /** Trigger a one-off blink at the current time. */
   blink() {
     this.extraBlinks = [...this.extraBlinks.filter((b) => this.time - b < 1), this.time];
@@ -1027,6 +1191,7 @@ export class OqtopusAnimator {
   getState() {
     return getModeState(this.mode, this.time, {
       turnOverride: this.turnOverride,
+      lookUpOverride: this.lookUpOverride,
       extraBlinks: this.extraBlinks,
     });
   }
