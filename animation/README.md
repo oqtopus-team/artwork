@@ -8,7 +8,7 @@ cubic Bézier path; there are no raster images and no frame switching.
 | `#layer-red` | red silhouette, `#e21331` |
 | `#layer-blue` | blue silhouette, `#1f1fdd` |
 | `#layer-overlap` | the blue path clipped by `#red-clip` (the red path), `#180d21` |
-| `#eyes` | two white `<ellipse>`s, held inside the dark overlap |
+| `#eyes` | two white closed cubic Bézier `<path>`s (`eye-left`, `eye-right`), held inside the dark overlap |
 
 The background stays transparent. No `mix-blend-mode` is used.
 
@@ -39,6 +39,13 @@ anim.setTurnOverride(0.3); anim.blink(); anim.setSpeed(0.5);
 
 Modes and loop lengths: `showcase` 12 s, `idle` 4 s, `blink` 4 s, `turn` 8 s, `swim` 3.2 s.
 Every loop is seamless.
+
+**Blink.** Each eye is a 4-segment cubic Bézier loop.
+
+- **Open:** at `blink = 0` the loop is an exact Bézier ellipse (κ = 0.5523), matching the logo eyes.
+- **Closing:** the upper lid moves down fast, the lower lid rises slowly, and the corners sink with the closing line. Mid-blink the eye is a D / half-moon shape: flat on top, round underneath.
+- **Closed:** a thin lid arc that tapers to the corners. Width (`lidScale` and the cos-longitude foreshortening), sag (`lidSag`) and tilt (`lidTilt`) all change with `turn`. At the side the lid is compact, sags a little more and is tilted 22°. At the front it is the `— —` dash.
+- **Position:** the shift that keeps the eyes inside the head is computed on the open eyes. A blink therefore never moves an eye sideways.
 
 State fields for `renderState`: `turn` (0 = side, 1 = front), `turnVelocity`,
 `blink` (0–1), `idlePhase` / `idleAmount`, `swimPhase` / `swimAmount` / `swimCycles`,
