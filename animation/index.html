@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OQTOPUS — Character Animation</title>
+  <style>
+    :root {
+      --red: #e21331;
+      --blue: #1f1fdd;
+      --ink: #180d21;
+      --panel: #121018;
+      --line: #2a2533;
+      --text: #ece9f2;
+      --muted: #9a93a8;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #0b0a0f;
+      color: var(--text);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      min-height: 100vh;
+    }
+    main { display: grid; place-items: center; padding: 24px; }
+    .stage {
+      position: relative;
+      width: min(78vh, 100%);
+      aspect-ratio: 1;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      transition: background-color .25s;
+    }
+    .stage.bg-checker { background: repeating-conic-gradient(#cfcfd6 0 25%, #f5f5f7 0 50%) 0 0 / 28px 28px; }
+    .stage.bg-dark { background: #16141c; }
+    .stage.bg-light { background: #ffffff; }
+    .stage > svg, .stage > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .stage > img.overlay { opacity: .38; pointer-events: none; display: none; }
+    .stage.show-overlay > img.overlay { display: block; }
+    aside {
+      background: var(--panel);
+      border-left: 1px solid var(--line);
+      padding: 22px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      overflow-y: auto;
+    }
+    h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+    h1 span { color: var(--muted); font-weight: 400; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+    button {
+      font: inherit;
+      color: var(--text);
+      background: #1d1a24;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 11px;
+      cursor: pointer;
+    }
+    button:hover { border-color: #4a4257; }
+    button[aria-pressed="true"] {
+      background: linear-gradient(135deg, var(--red), var(--blue));
+      border-color: transparent;
+      color: #fff;
+    }
+    button:focus-visible, input:focus-visible { outline: 2px solid #8a7dff; outline-offset: 2px; }
+    .row { display: flex; align-items: center; gap: 10px; }
+    .row output { min-width: 3.5em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    input[type="range"] { flex: 1; accent-color: var(--red); }
+    label.check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+    .swatches { display: flex; gap: 6px; }
+    .swatches i { width: 22px; height: 22px; border-radius: 6px; display: inline-block; border: 1px solid #ffffff22; }
+    .hint { color: var(--muted); font-size: 12px; }
+    code { color: #c9c2d6; }
+    @media (max-width: 820px) {
+      body { grid-template-columns: 1fr; }
+      aside { border-left: 0; border-top: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="stage" class="stage bg-checker">
+      <img class="overlay" src="../SVG/oqtopus-normal_symbol.svg" alt="" />
+    </div>
+  </main>
+  <aside>
+    <h1>OQTOPUS <span>character animation</span></h1>
+
+    <section>
+      <h2>Mode</h2>
+      <div class="seg" id="modes">
+        <button data-mode="showcase" aria-pressed="true">Showcase</button>
+        <button data-mode="idle">Idle</button>
+        <button data-mode="blink">Blink</button>
+        <button data-mode="turn">Turn</button>
+        <button data-mode="swim">Swim</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Playback</h2>
+      <div class="row" style="margin-bottom:10px">
+        <button id="play" aria-pressed="true">Pause</button>
+        <button id="blink">Blink</button>
+        <output id="clock">0.00s</output>
+      </div>
+      <div class="row">
+        <span>Speed</span>
+        <input id="speed" type="range" min="0.1" max="2" step="0.05" value="1" />
+        <output id="speedOut">1.00×</output>
+      </div>
+    </section>
+
+    <section>
+      <h2>Manual turn</h2>
+      <label class="check" style="margin-bottom:8px"><input id="turnOn" type="checkbox" /> Override turn</label>
+      <div class="row">
+        <span>Side</span>
+        <input id="turn" type="range" min="0" max="1" step="0.01" value="0" disabled />
+        <span>Front</span>
+      </div>
+      <div class="row"><span class="hint">turn =</span><output id="turnOut">auto</output></div>
+    </section>
+
+    <section>
+      <h2>Background</h2>
+      <div class="seg" id="bgs">
+        <button data-bg="checker" aria-pressed="true">Transparent</button>
+        <button data-bg="dark">Dark</button>
+        <button data-bg="light">Light</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Inspect</h2>
+      <label class="check"><input id="overlay" type="checkbox" /> Original logo overlay</label>
+      <p class="hint">Overlays <code>SVG/oqtopus-normal_symbol.svg</code> at reduced opacity. Set turn override to 0 to compare the side rest pose.</p>
+    </section>
+
+    <section>
+      <h2>Palette</h2>
+      <div class="swatches">
+        <i style="background:#e21331" title="#e21331"></i>
+        <i style="background:#1f1fdd" title="#1f1fdd"></i>
+        <i style="background:#180d21" title="#180d21"></i>
+        <i style="background:#ffffff" title="#ffffff"></i>
+      </div>
+    </section>
+
+    <p class="hint">Pure SVG: red &amp; blue cubic-Bézier silhouettes, overlap = blue path clipped by red. Shortcuts: <code>Space</code> play/pause, <code>B</code> blink, <code>1–5</code> modes.</p>
+  </aside>
+
+  <script type="module">
+    import { OqtopusAnimator, MODES } from './oqtopus-animator.js';
+
+    const params = new URLSearchParams(location.search);
+    if (!params.has('capture')) {
+      const stage = document.getElementById('stage');
+      const anim = new OqtopusAnimator(stage, { mode: params.get('mode') ?? 'showcase' });
+      stage.insertBefore(anim.svg, stage.querySelector('.overlay'));
+      window.oqtopus = anim;
+
+      const $ = (id) => document.getElementById(id);
+      const press = (group, attr, value) => {
+        for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset[attr] === value));
+      };
+      const setMode = (m) => {
+        anim.setMode(m);
+        press($('modes'), 'mode', m);
+        history.replaceState(null, '', `?mode=${m}`);
+      };
+      setMode(anim.mode);
+
+      $('modes').addEventListener('click', (e) => e.target.dataset.mode && setMode(e.target.dataset.mode));
+      $('bgs').addEventListener('click', (e) => {
+        const bg = e.target.dataset.bg;
+        if (!bg) return;
+        stage.classList.remove('bg-checker', 'bg-dark', 'bg-light');
+        stage.classList.add(`bg-${bg}`);
+        press($('bgs'), 'bg', bg);
+      });
+
+      const syncPlay = () => {
+        $('play').textContent = anim.playing ? 'Pause' : 'Play';
+        $('play').setAttribute('aria-pressed', String(anim.playing));
+      };
+      $('play').addEventListener('click', () => { anim.toggle(); syncPlay(); });
+      $('blink').addEventListener('click', () => anim.blink());
+      $('speed').addEventListener('input', (e) => {
+        anim.setSpeed(Number(e.target.value));
+        $('speedOut').textContent = `${Number(e.target.value).toFixed(2)}×`;
+      });
+
+      const syncTurn = () => {
+        const on = $('turnOn').checked;
+        $('turn').disabled = !on;
+        anim.setTurnOverride(on ? Number($('turn').value) : null);
+        $('turnOut').textContent = on ? Number($('turn').value).toFixed(2) : 'auto';
+      };
+      $('turnOn').addEventListener('change', syncTurn);
+      $('turn').addEventListener('input', syncTurn);
+      $('overlay').addEventListener('change', (e) => stage.classList.toggle('show-overlay', e.target.checked));
+
+      addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') { e.preventDefault(); anim.toggle(); syncPlay(); }
+        if (e.key === 'b' || e.key === 'B') anim.blink();
+        const n = Number(e.key);
+        if (n >= 1 && n <= MODES.length) setMode(MODES[n - 1]);
+      });
+
+      const clock = $('clock');
+      const tickClock = () => { clock.textContent = `${anim.time.toFixed(2)}s`; requestAnimationFrame(tickClock); };
+      tickClock();
+      anim.play();
+      syncPlay();
+    }
+  </script>
+</body>
+</html>
