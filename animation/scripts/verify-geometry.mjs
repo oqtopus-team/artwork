@@ -108,7 +108,7 @@ for (let k = 0; k <= 100; k++) {
   }
 }
 // Expressive channels at any angle: turn × lookUp × (blink | smile),
-// smile sweep, wave at several turns / phases, lean·gaze, flare·squash.
+// smile sweep, lean·gaze, flare·squash.
 for (let k = 0; k <= 20; k++) {
   const turn = k / 20;
   for (const lookUp of [-0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) {
@@ -117,11 +117,6 @@ for (let k = 0; k <= 20; k++) {
     }
   }
   for (let m = 0; m <= 10; m++) frames.push({ label: `turn=${turn}+smile=${m / 10}`, state: { turn, smile: m / 10, idleAmount: 0 } });
-  for (const wave of [0.25, 0.5, 1]) {
-    for (const wavePhase of [0, 0.25, 0.5, 0.75]) {
-      frames.push({ label: `turn=${turn}+wave=${wave}@${wavePhase}`, state: { turn, wave, wavePhase, lean: 5 * wave, idleAmount: 1, idlePhase: wavePhase } });
-    }
-  }
   for (const lean of [-14, 14]) {
     for (const gaze of [-1, 1]) frames.push({ label: `turn=${turn}+lean=${lean}+gaze=${gaze}`, state: { turn, lean, gaze, leanVelocity: lean, lookUp: 0.2, idleAmount: 1, idlePhase: 0.3 } });
   }

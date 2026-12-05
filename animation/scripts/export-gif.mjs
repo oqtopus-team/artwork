@@ -48,7 +48,7 @@ const KEEP_FRAMES = args.includes('--keep-frames');
 const modesArg = args.filter((a) => !a.startsWith('--'));
 
 /** Frame rate per mode. Every duration × fps is an integer and 100/fps is a whole centisecond. */
-const FPS = { showcase: 20, idle: 25, blink: 25, turn: 25, swim: 25, lookUp: 25, wave: 25, curious: 25, happy: 25, doze: 25 };
+const FPS = { showcase: 20, idle: 25, blink: 25, turn: 25, swim: 25, lookUp: 25, curious: 25, happy: 25, doze: 25 };
 const MODES = modesArg.length ? modesArg : Object.keys(FPS);
 /** samples/oqtopus-<name>.gif (lower-case, e.g. lookUp → oqtopus-lookup.gif). */
 const gifName = (mode) => `oqtopus-${mode.toLowerCase()}.gif`;

@@ -101,7 +101,6 @@
         <button data-mode="turn">Turn</button>
         <button data-mode="swim">Swim</button>
         <button data-mode="lookUp">Look Up</button>
-        <button data-mode="wave">Wave</button>
         <button data-mode="curious">Curious</button>
         <button data-mode="happy">Happy</button>
         <button data-mode="doze">Doze</button>
@@ -169,7 +168,7 @@
       </div>
     </section>
 
-    <p class="hint">Pure SVG: red &amp; blue cubic-Bézier silhouettes, overlap = blue path clipped by red. Shortcuts: <code>Space</code> play/pause, <code>B</code> blink, <code>1–9</code>, <code>0</code> modes.</p>
+    <p class="hint">Pure SVG: red &amp; blue cubic-Bézier silhouettes, overlap = blue path clipped by red. Shortcuts: <code>Space</code> play/pause, <code>B</code> blink, <code>1–9</code> modes.</p>
   </aside>
 
   <script type="module">
@@ -235,10 +234,8 @@
         if (e.target.tagName === 'INPUT') return;
         if (e.code === 'Space') { e.preventDefault(); anim.toggle(); syncPlay(); }
         if (e.key === 'b' || e.key === 'B') anim.blink();
-        if (/^[0-9]$/.test(e.key)) {
-          const n = e.key === '0' ? 10 : Number(e.key);
-          if (n <= MODES.length) setMode(MODES[n - 1]);
-        }
+        const n = Number(e.key);
+        if (n >= 1 && n <= MODES.length) setMode(MODES[n - 1]);
       });
 
       const clock = $('clock');

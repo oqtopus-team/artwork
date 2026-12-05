@@ -30,7 +30,7 @@ const PALETTE = Object.freeze({
   eye: '#ffffff',
 });
 
-const MODES = Object.freeze(['showcase', 'idle', 'blink', 'turn', 'swim', 'lookUp', 'wave', 'curious', 'happy', 'doze']);
+const MODES = Object.freeze(['showcase', 'idle', 'blink', 'turn', 'swim', 'lookUp', 'curious', 'happy', 'doze']);
 
 /** Loop length (seconds) of every mode. All periodic sub-motions divide it. */
 const MODE_DURATIONS = Object.freeze({
@@ -40,7 +40,6 @@ const MODE_DURATIONS = Object.freeze({
   turn: 8,
   swim: 3.2,
   lookUp: 5,
-  wave: 4,
   curious: 5,
   happy: 3.2,
   doze: 6,
@@ -282,7 +281,7 @@ function tentacleNodes(head, T) {
  * above the midpoint of the adjacent stem edge nodes, lifted towards the
  * head by `lift` half-gaps, so the gap always ends in a round "U".
  */
-function webNode(head, W, a, b, rimClamp = 0) {
+function webNode(head, W, a, b) {
   const C = pt(head.cx, head.cy);
   const M = mul(add(a.p, b.p), 0.5);
   const gap = sub(b.p, a.p);
@@ -290,17 +289,8 @@ function webNode(head, W, a, b, rimClamp = 0) {
   const inward = norm(sub(C, M));
   let t = sub(gap, mul(inward, dot(gap, inward)));
   if (len(t) < 1e-3) t = pt(-inward.y, inward.x);
-  let p = add(M, mul(inward, half * W.lift));
-  if (rimClamp > 0) {
-    // While an arm is raised the gap beside it is wide; keep that web on the
-    // head rim instead of sinking into the head. Blended by `rimClamp` so it
-    // fades in continuously (and leaves every other pose untouched).
-    const ang = Math.atan2(p.y - C.y, p.x - C.x) / DEG;
-    const minR = headRadiusAt(head, ang);
-    if (len(sub(p, C)) < minR) p = lerp2(p, add(C, polar(ang, minR)), clamp(rimClamp));
-  }
   return {
-    p,
+    p: add(M, mul(inward, half * W.lift)),
     t: norm(t),
     kIn: W.k,
     kOut: W.k,
@@ -326,7 +316,7 @@ function buildOutline(pose) {
     if (i < pose.webs.length) {
       const a = tn.nodes[tn.nodes.length - 1];
       const b = tentacles[i + 1].nodes[0];
-      nodes.push(webNode(head, pose.webs[i], a, b, pose.rimClamp ?? 0));
+      nodes.push(webNode(head, pose.webs[i], a, b));
     }
   });
   return { nodes, tentacles };
@@ -551,29 +541,6 @@ function evaluatePose(state, lag, cfg) {
     T.dist *= 1 + 0.07 * flare;
     T.curl *= 1 + 0.9 * flare;
   });
-  // The wave is designed front-on; the side view lifts a little less.
-  const wave = clamp(state.wave ?? 0) * lerp(0.75, 1, turn);
-  if (wave > 0) {
-    // Lift tentacle 0 (outer-right at the front) outward and up. The head
-    // arc end and the root retract with it so the outline stays simple.
-    const T = pose.tentacles[0];
-    const osc = Math.sin(TAU * (state.wavePhase ?? 0));
-    pose.rimClamp = wave;
-    // The head arc now ends above the raised arm (a normal concave
-    // "armpit" fillet), and the root moves up the right side of the body.
-    // The waving oscillation fades in/out with lift² so raising and
-    // lowering the arm stay smooth.
-    const w2 = wave * wave;
-    head.a1 -= 56 * wave + 10 * osc * w2;
-    T.rootAng -= 48 * wave;
-    T.ang -= 66 * wave + 10 * osc * w2;
-    T.curl += -0.08 * wave + 0.05 * osc * w2; // outward "elbow" bow
-    T.dist *= 1 - 0.2 * wave;
-    T.wMid *= 1 + 0.28 * wave;
-    T.wNeck *= 1 + 0.2 * wave;
-    for (let i = 1; i < pose.tentacles.length; i++) pose.tentacles[i].ang += 4 * wave * (1.2 - 0.2 * i);
-  }
-
   // Swim stroke.
   const swimAmt = state.swimAmount ?? 0;
   if (swimAmt > 0) {
@@ -893,7 +860,6 @@ const BLINK_TIMES = {
   swim: [],
   showcase: [3.4, 6.5, 7.9, 11.1],
   lookUp: [2.45],
-  wave: [1.95],
   curious: [2.15],
   happy: [],
   doze: [],
@@ -920,17 +886,6 @@ const EXPRESSIONS = {
       [5, 0],
     ]),
   }),
-  // Front greeting: tentacle 0 lifts and waves, body leans into it.
-  wave: (t) => {
-    const lift = segmentValue(t, [
-      [0, 0],
-      [0.9, 1],
-      [2.95, 1],
-      [3.95, 0],
-      [4, 0],
-    ]);
-    return { turn: 1, wave: lift, wavePhase: t / 0.8, lean: 5 * lift, smile: 0 };
-  },
   // Thinking: tilt the head, glance and look up slightly with it, hold, return.
   curious: (t) => {
     const lean = segmentValue(t, [
@@ -990,7 +945,7 @@ function floatMotion(idlePhase, amt = 1) {
  * State channels (all optional, default 0 unless noted):
  *   turn 0..1 (side → front), turnVelocity, blink 0..1, smile 0..1,
  *   lookUp −0.5..1 (+ lookUpVelocity), lean (deg, + leanVelocity),
- *   gaze −1..1, wave 0..1 + wavePhase (cycles), squash −1..1, flare −1..1,
+ *   gaze −1..1, squash −1..1, flare −1..1,
  *   idlePhase / idleAmount (default 1), swimPhase / swimAmount / swimCycles,
  *   x, y, rot (group offset / rotation).
  */

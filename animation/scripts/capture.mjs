@@ -375,7 +375,6 @@ async function main() {
     console.log('new motions');
     const NEW = {
       lookUp: [0, 0.45, 1.0, 1.6, 2.45, 3.2, 4.0, 4.6],
-      wave: [0, 0.35, 0.7, 1.1, 1.5, 2.3, 3.4, 3.9],
       curious: [0, 0.9, 1.3, 2.2, 2.6, 3.5, 3.9, 4.6],
       happy: [0, 0.2, 0.45, 0.75, 1.0, 1.3, 1.55, 2.4],
       doze: [0, 0.75, 1.5, 2.25, 3.0, 3.75, 4.5, 5.25],
@@ -385,7 +384,7 @@ async function main() {
       for (const [mode, times] of Object.entries(NEW)) {
         for (const t of times) cells.push({ label: `${mode} t=${t.toFixed(2)}s`, mode, t, bg: 'gif' });
       }
-      makeSheet({ title: 'new motions — rows: lookUp · wave · curious · happy · doze (8 samples each)', cols: 8, size: 210, cells });
+      makeSheet({ title: 'new motions — rows: lookUp · curious · happy · doze (8 samples each)', cols: 8, size: 210, cells });
     }, NEW);
     await sheetShot(page, '09-new-motions');
     await page.evaluate((NEW) => {
@@ -493,7 +492,7 @@ async function main() {
     await p2.waitForTimeout(300);
     check((await ui(() => window.oqtopus.time)) > t0, 'index: time advances while playing');
 
-    for (const m of ['idle', 'blink', 'swim', 'showcase', 'lookUp', 'wave', 'curious', 'happy', 'doze', 'turn']) {
+    for (const m of ['idle', 'blink', 'swim', 'showcase', 'lookUp', 'curious', 'happy', 'doze', 'turn']) {
       await p2.click(`[data-mode="${m}"]`);
       check(
         await ui((m) => window.oqtopus.mode === m && document.querySelector(`[data-mode="${m}"]`).getAttribute('aria-pressed') === 'true', m),
