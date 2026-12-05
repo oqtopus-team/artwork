@@ -116,7 +116,7 @@ export const SIDE_POSE = Object.freeze({
   ],
   headK: { start: 0.75, end: 0.5 },
   chroma: { rot: -11.8, px: -88, py: 163, tx: 2.5, ty: 0 },
-  eyes: { yaw: 27.5, spread: 13.5, lat: 46.2, tilt: 45, rx: 0.06, ry: 0.214 },
+  eyes: { yaw: 27.5, spread: 13.5, lat: 46.2, tilt: 45, rx: 0.06, ry: 0.214, lidScale: 0.68, lidTilt: 22, lidSag: 0.021 },
 });
 
 /** Symmetric front pose (turn = 1). */
@@ -135,7 +135,7 @@ export const FRONT_POSE = Object.freeze({
   ],
   headK: { start: 1, end: 1 },
   chroma: { rot: -6, px: 0, py: 200, tx: -6, ty: -10 },
-  eyes: { yaw: 0, spread: 16, lat: 8, tilt: 0, rx: 0.06, ry: 0.205 },
+  eyes: { yaw: 0, spread: 16, lat: 8, tilt: 0, rx: 0.06, ry: 0.205, lidScale: 1, lidTilt: 0, lidSag: 0.0092 },
 });
 
 /** Per-tentacle refinements of the red layer in the side pose (faded out by turn). */
@@ -541,30 +541,112 @@ function applyDelta(pose, delta, amount) {
   return pose;
 }
 
+/** Closed-lid half-width / centre half-thickness as fractions of the head radius. */
+const LID_HALF_WIDTH = 0.107;
+const LID_HALF_THICKNESS = 0.0125;
+/** Cubic Bézier circle constant: 4/3·(√2 − 1). */
+const KAPPA = 0.5522847498;
+
+/**
+ * Eyes on the spherical face, each a closed 4-segment cubic Bézier loop in
+ * its own frame (x right, y down): top → right corner → bottom → left corner.
+ *
+ *   blink = 0  exact KAPPA ellipse: the original upright logo eye.
+ *   blink ↑    the upper lid sweeps down fast while the lower lid rises
+ *              slowly and the corners sink with the closing line, so the
+ *              eye goes through a D / half-moon shape (flat top, round
+ *              bottom), never a round dot.
+ *   blink = 1  a thin lens that tapers to the corners and follows a gently
+ *              sagging arc (the relaxed upper lid). The corner tangents turn
+ *              perpendicular to the arc, so the tips stay crisp.
+ *
+ * View-dependent pose parameters (interpolated by `turn`):
+ *   lidScale  closed width factor (compact at the 3/4 side, "— —" at the front)
+ *   lidSag    arc depth / R (deeper relaxed curve at the side)
+ *   lidTilt   lid rotation following the head's 3D slope (0° at the front)
+ * plus cos(longitude) foreshortening, so the far eye is narrower and finer.
+ */
 function eyeGeometry(pose, headCenter, blink) {
   const e = pose.eyes;
   const R = (pose.head.rw + pose.head.rh) / 2;
   const lat = e.lat * DEG;
+  const b = clamp(blink);
+  // Easing per feature: upper lid fast, lower lid slow, width and arc late.
+  const eU = 1 - Math.pow(1 - b, 1.7);
+  const eL = Math.pow(b, 2.2);
+  const eW = b * b;
   const out = [];
   for (const sgn of [-1, 1]) {
     const lon = (e.yaw + sgn * e.spread) * DEG;
     const local = pt(pose.head.rw * Math.cos(lat) * Math.sin(lon), -pose.head.rh * Math.sin(lat));
     const c = add(headCenter, rotVec(local, e.tilt));
     // Perspective foreshortening on the spherical face.
-    const f = 0.45 + 0.55 * Math.cos(lon);
+    const cl = Math.max(Math.cos(lon), 0.2);
+    const f = 0.45 + 0.55 * cl;
     const rx0 = e.rx * R * f;
     const ry0 = e.ry * R * f;
-    // Blink: vertical oval squashes into a sleek horizontal dash.
-    const b = clamp(blink);
-    const fd = 0.6 + 0.4 * f;
+
+    const rxClosed = LID_HALF_WIDTH * R * cl * e.lidScale;
+    const tC = LID_HALF_THICKNESS * R * (0.8 + 0.2 * cl);
+    const sag = e.lidSag * R * eW;
+    const yLine = 0.3 * ry0; // where the lids meet (below centre: upper lid travels further)
+
+    const rx = lerp(rx0, rxClosed, eW);
+    const yC = yLine * eU; // corners sink with the closing line
+    const yTop = lerp(-ry0, yLine + sag - tC, eU);
+    const yBot = lerp(ry0, yLine + sag + tC, eL);
+    const phi = Math.atan2(2 * sag, rx); // arc slope at the tips
+    const tR = pt(Math.sin(phi), Math.cos(phi));
+    const tL = pt(Math.sin(phi), -Math.cos(phi));
+    const hT = rx * (lerp(KAPPA, 0.6, b) + 0.12 * Math.sin(Math.PI * b)); // flatter top mid-blink
+    const hB = rx * KAPPA;
+    const hU = Math.max(Math.abs(yC - yTop) * KAPPA, 0.6 * tC);
+    const hD = Math.max((yBot - yC) * KAPPA, 0.6 * tC);
+
+    const T = pt(0, yTop);
+    const Rn = pt(rx, yC);
+    const Bn = pt(0, yBot);
+    const L = pt(-rx, yC);
+    const localSegs = [
+      [T, pt(hT, yTop), sub(Rn, mul(tR, hU)), Rn],
+      [Rn, add(Rn, mul(tR, hD)), pt(hB, yBot), Bn],
+      [Bn, pt(-hB, yBot), sub(L, mul(tL, hD)), L],
+      [L, add(L, mul(tL, hU)), pt(-hT, yTop), T],
+    ];
     out.push({
       cx: c.x,
       cy: c.y,
-      rx: lerp(rx0, e.ry * R * 0.6 * fd, b),
-      ry: lerp(ry0, e.rx * R * 0.62 * fd, b),
+      rot: e.lidTilt * b,
+      local: localSegs,
+      rx,
+      ry: (yBot - yTop) / 2,
     });
   }
   return out;
+}
+
+/** Absolute cubic segments of an eye (its local loop rotated and translated). */
+export function eyeSegments(e) {
+  const o = pt(e.cx, e.cy);
+  return e.local.map((seg) => seg.map((p) => add(o, rotVec(p, e.rot))));
+}
+
+/** Points sampled along an eye's Bézier outline. */
+export function eyeSamples(e, perSegment = 6) {
+  const pts = [];
+  for (const [p0, p1, p2, p3] of eyeSegments(e)) {
+    for (let i = 0; i < perSegment; i++) {
+      const t = i / perSegment;
+      const mt = 1 - t;
+      pts.push(
+        pt(
+          mt * mt * mt * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t * p3.x,
+          mt * mt * mt * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t * p3.y,
+        ),
+      );
+    }
+  }
+  return pts;
 }
 
 /**
@@ -578,9 +660,7 @@ function keepEyesInside(eyes, heads, margin = 7) {
       let worst = 0;
       let pull = null;
       for (const h of heads) {
-        for (let k = 0; k < 12; k++) {
-          const a = (k / 12) * TAU;
-          const p = pt(e.cx + Math.cos(a) * e.rx, e.cy + Math.sin(a) * e.ry);
+        for (const p of eyeSamples(e, 3)) {
           const l = rotVec(sub(p, h.c), -h.tilt);
           const rr = Math.hypot(l.x / (h.rw - margin), l.y / (h.rh - margin));
           if (rr > 1 + worst) {
@@ -599,8 +679,8 @@ function keepEyesInside(eyes, heads, margin = 7) {
 }
 
 /**
- * Pure geometry for a render state. Returns path data for both layers, eye
- * ellipses, the group transform and debug info.
+ * Pure geometry for a render state. Returns path data for both layers, the
+ * eye Bézier paths, the group transform and debug info.
  */
 export function computeGeometry(state = {}, cfg = DEFAULT_CONFIG) {
   const redLag = state.redLag ?? 0.035;
@@ -620,11 +700,26 @@ export function computeGeometry(state = {}, cfg = DEFAULT_CONFIG) {
   const blueCenter = pt(bluePose.head.cx, bluePose.head.cy);
   const redCenter = ch.fn(pt(redPose.head.cx, redPose.head.cy));
   const core = mul(add(blueCenter, redCenter), 0.5);
-  const eyes = eyeGeometry(bluePose, core, state.blink ?? 0);
-  keepEyesInside(eyes, [
+  const heads = [
     { c: blueCenter, rw: bluePose.head.rw, rh: bluePose.head.rh, tilt: bluePose.head.tilt },
     { c: redCenter, rw: redPose.head.rw, rh: redPose.head.rh, tilt: redPose.head.tilt + ch.rot },
-  ]);
+  ];
+  // Containment offset is solved on the *open* eyes and applied unchanged
+  // at every blink amount, so blinking never slides an eye sideways. A
+  // second pass is only a safety net for the (smaller) lid shapes.
+  const openEyes = eyeGeometry(bluePose, core, 0);
+  const solved = openEyes.map((e) => ({ ...e }));
+  keepEyesInside(solved, heads);
+  const eyes = eyeGeometry(bluePose, core, state.blink ?? 0).map((e, i) => ({
+    ...e,
+    cx: e.cx + solved[i].cx - openEyes[i].cx,
+    cy: e.cy + solved[i].cy - openEyes[i].cy,
+  }));
+  keepEyesInside(eyes, heads);
+  for (const e of eyes) {
+    e.segments = eyeSegments(e);
+    e.d = segmentsToPath(e.segments);
+  }
 
   return {
     red: segmentsToPath(redSegs),
@@ -822,8 +917,8 @@ export function createOqtopusSVG(opts = {}) {
   g.appendChild(el('path', { id: `${p}layer-blue`, fill: PALETTE.blue }));
   g.appendChild(el('path', { id: `${p}layer-overlap`, fill: PALETTE.overlap, 'clip-path': `url(#${p}red-clip)` }));
   const eyes = el('g', { id: `${p}eyes`, fill: PALETTE.eye });
-  eyes.appendChild(el('ellipse', { id: `${p}eye-left` }));
-  eyes.appendChild(el('ellipse', { id: `${p}eye-right` }));
+  eyes.appendChild(el('path', { id: `${p}eye-left` }));
+  eyes.appendChild(el('path', { id: `${p}eye-right` }));
   g.appendChild(eyes);
   svg.appendChild(g);
   svg.dataset.idPrefix = p;
@@ -854,10 +949,7 @@ export function applyGeometry(refs, geo) {
   refs.overlap.setAttribute('d', geo.blue);
   geo.eyes.forEach((e, i) => {
     const n = refs.eyes[i];
-    n.setAttribute('cx', f2(e.cx));
-    n.setAttribute('cy', f2(e.cy));
-    n.setAttribute('rx', f2(e.rx));
-    n.setAttribute('ry', f2(e.ry));
+    n.setAttribute('d', e.d);
   });
   const t = geo.transform;
   refs.group.setAttribute(

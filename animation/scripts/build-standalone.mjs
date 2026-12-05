@@ -24,7 +24,7 @@ const geo = computeGeometry(getModeState('showcase', 0));
 const f = (v) => Number(v.toFixed(2));
 const t = geo.transform;
 const eyes = geo.eyes
-  .map((e, i) => `      <ellipse id="eye-${i ? 'right' : 'left'}" cx="${f(e.cx)}" cy="${f(e.cy)}" rx="${f(e.rx)}" ry="${f(e.ry)}"/>`)
+  .map((e, i) => `      <path id="eye-${i ? 'right' : 'left'}" d="${e.d}"/>`)
   .join('\n');
 
 const svg = `<?xml version="1.0" encoding="UTF-8"?>

@@ -13,6 +13,7 @@ For details on use of the artwork, please see the [style guide](OQTOPUS_GUIDELIN
 - PNG: [PNG files](./PNG/)
 - SVG: [SVG files](./SVG/)
 - Slides: [PowerPoint templates (light / dark)](./slide/README.md)
+- Animation: [SVG character animation & GIF samples](./animation/README.md)
 
 ## Logos
 
@@ -119,6 +120,27 @@ For details on use of the artwork, please see the [style guide](OQTOPUS_GUIDELIN
         <th>color with transparent</th>
         <td><img src="./PNG/Transparent/oqtopus-normal_favicon@2x.png" width="100"></td>
         <td><img src="./SVG/oqtopus-normal_favicon.svg" width="100"></td>
+    </tr>
+</table>
+
+## Animation
+
+The OQTOPUS mascot as a procedural SVG animation. It comes as a [standalone animated SVG](./animation/oqtopus-animated.svg), a zero-dependency ES module, an interactive viewer, and transparent GIF samples. See the [animation README](./animation/README.md) for usage.
+
+<table>
+    <tr>
+        <th>showcase</th>
+        <th>idle</th>
+        <th>blink</th>
+        <th>turn</th>
+        <th>swim</th>
+    </tr>
+    <tr>
+        <td><img src="./animation/samples/oqtopus-showcase.gif" width="120"></td>
+        <td><img src="./animation/samples/oqtopus-idle.gif" width="120"></td>
+        <td><img src="./animation/samples/oqtopus-blink.gif" width="120"></td>
+        <td><img src="./animation/samples/oqtopus-turn.gif" width="120"></td>
+        <td><img src="./animation/samples/oqtopus-swim.gif" width="120"></td>
     </tr>
 </table>
 

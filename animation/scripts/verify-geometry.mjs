@@ -9,7 +9,7 @@
 //   * both eyes stay inside the red ∩ blue (#180d21) head intersection
 //   * no contour kinks (minimum radius of curvature)
 //   * loops are seamless and frame-to-frame motion has no jumps
-import { computeGeometry, getModeState, MODES, MODE_DURATIONS, curvatureStats } from '../oqtopus-animator.js';
+import { computeGeometry, getModeState, MODES, MODE_DURATIONS, curvatureStats, eyeSamples } from '../oqtopus-animator.js';
 
 const FPS = 60;
 const SAMPLES = 8;
@@ -62,6 +62,19 @@ function selfIntersections(pts) {
   return hits;
 }
 
+function distToPoly(pts, p) {
+  let m = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    m = Math.min(m, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return m;
+}
+
 function inside(pts, p) {
   let c = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -99,6 +112,7 @@ const problems = [];
 let minRadius = Infinity;
 let minRadiusAt = '';
 let minGap = Infinity;
+let minEyeThickness = Infinity;
 let prev = null;
 let maxStep = 0;
 let maxStepAt = '';
@@ -125,15 +139,19 @@ for (const fr of frames) {
     minGap = Math.min(minGap, g);
     if (g <= 0) problems.push(`${fr.label}: tentacle order inverted (${angs.map((a) => a.toFixed(1)).join(',')})`);
   }
-  for (const e of geo.eyes) {
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      const p = { x: e.cx + Math.cos(a) * (e.rx + 2), y: e.cy + Math.sin(a) * (e.ry + 2) };
-      if (!inside(polys.red, p) || !inside(polys.blue, p)) {
+  for (const [ei, e] of geo.eyes.entries()) {
+    // Eye path: closed, non-self-intersecting, and at least 2 units inside
+    // the red ∩ blue head intersection along its actual Bézier outline.
+    const eyePts = eyeSamples(e, 16);
+    const eh = selfIntersections(eyePts);
+    if (eh) problems.push(`${fr.label}: eye ${ei} path self-intersects (${eh})`);
+    for (const p of eyePts) {
+      if (!inside(polys.red, p) || !inside(polys.blue, p) || distToPoly(polys.red, p) < 2 || distToPoly(polys.blue, p) < 2) {
         problems.push(`${fr.label}: eye leaves the dark intersection`);
-        k = 16;
+        break;
       }
     }
+    minEyeThickness = Math.min(minEyeThickness, e.ry * 2);
   }
   if (fr.mode && prev && prev.mode === fr.mode && fr.f > 0) {
     const d = maxDelta(geo, prev.geo);
@@ -158,6 +176,7 @@ for (const mode of MODES) {
 
 console.log(`frames checked:          ${frames.length} (x2 layers)`);
 console.log(`min curvature radius:    ${minRadius.toFixed(2)} at ${minRadiusAt}`);
+console.log(`min eye path thickness:  ${minEyeThickness.toFixed(2)} units (closed lid centre)`);
 console.log(`min bulb angle gap:      ${minGap.toFixed(2)}°`);
 console.log(`max 60fps frame step:    ${maxStep.toFixed(2)} units at ${maxStepAt}`);
 if (problems.length) {
@@ -166,4 +185,4 @@ if (problems.length) {
   uniq.slice(0, 40).forEach((p) => console.log(`  - ${p}`));
   process.exit(1);
 }
-console.log('\nOK: no self-intersections, ordering inversions, eye escapes, kinks or jumps.');
+console.log('\nOK: no outline or eye-path self-intersections, ordering inversions, eye escapes, kinks or jumps.');

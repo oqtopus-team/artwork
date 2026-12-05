@@ -76,6 +76,7 @@ async function pageSetup() {
           for (const id of ['layer-red', 'layer-blue']) svg.querySelector(`[id$="${id}"]`).setAttribute('stroke-width', '3');
         }
         if (c.opacity !== undefined) anim.svg.style.opacity = c.opacity;
+        if (c.viewBox) anim.svg.setAttribute('viewBox', c.viewBox);
       }
       if (c.html) frame.insertAdjacentHTML('beforeend', c.html);
       cell.appendChild(frame);
@@ -284,6 +285,19 @@ async function main() {
       }),
     );
     await sheetShot(page, '03b-blink-angles');
+    // Zoomed eye region: open → closing → closed at side, 3/4 and front.
+    await page.evaluate(() => {
+      const cells = [];
+      for (const turn of [0, 0.5, 1]) {
+        const eyes = OQ.computeGeometry({ turn, idleAmount: 0 }).eyes;
+        const cx = (eyes[0].cx + eyes[1].cx) / 2;
+        const cy = (eyes[0].cy + eyes[1].cy) / 2;
+        const vb = `${cx - 110} ${cy - 110} 220 220`;
+        for (const blink of [0, 0.35, 0.7, 1]) cells.push({ label: `turn=${turn} blink=${blink}`, state: { turn, blink, idleAmount: 0 }, viewBox: vb, bg: 'gif' });
+      }
+      makeSheet({ title: 'blink zoom (eye region): open → 35% → 70% → closed, at turn 0 · 0.5 · 1', cols: 4, size: 220, cells });
+    });
+    await sheetShot(page, '03c-blink-zoom');
   }
   if (wanted.includes('turn')) {
     console.log('turn');
