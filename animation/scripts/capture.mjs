@@ -13,7 +13,7 @@ import { launch } from './browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(HERE, '..', 'captures');
-const ALL = ['calib', 'instances', 'idle', 'blink', 'turn', 'swim', 'showcase', 'standalone', 'page'];
+const ALL = ['calib', 'instances', 'idle', 'blink', 'turn', 'swim', 'showcase', 'motions', 'standalone', 'page'];
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 
 // ---------------------------------------------------------------------------
@@ -371,6 +371,53 @@ async function main() {
     console.log(`  loop seam: max control-point delta between t=12-0.1ms and t=0 is ${seam.toFixed(4)} units`);
     check(seam < 0.5, 'showcase loop is seamless (wrap delta < 0.5 units)');
   }
+  if (wanted.includes('motions')) {
+    console.log('new motions');
+    const NEW = {
+      lookUp: [0, 0.45, 1.0, 1.6, 2.45, 3.2, 4.0, 4.6],
+      wave: [0, 0.35, 0.7, 1.1, 1.5, 2.3, 3.4, 3.9],
+      curious: [0, 0.9, 1.3, 2.2, 2.6, 3.5, 3.9, 4.6],
+      happy: [0, 0.2, 0.45, 0.75, 1.0, 1.3, 1.55, 2.4],
+      doze: [0, 0.75, 1.5, 2.25, 3.0, 3.75, 4.5, 5.25],
+    };
+    await page.evaluate((NEW) => {
+      const cells = [];
+      for (const [mode, times] of Object.entries(NEW)) {
+        for (const t of times) cells.push({ label: `${mode} t=${t.toFixed(2)}s`, mode, t, bg: 'gif' });
+      }
+      makeSheet({ title: 'new motions — rows: lookUp · wave · curious · happy · doze (8 samples each)', cols: 8, size: 210, cells });
+    }, NEW);
+    await sheetShot(page, '09-new-motions');
+    await page.evaluate((NEW) => {
+      const cells = [];
+      for (const [mode, times] of Object.entries(NEW)) {
+        for (const t of times) cells.push({ label: `${mode} t=${t.toFixed(2)}s`, mode, t, bg: 'light', outline: true });
+      }
+      makeSheet({ title: 'new motions — outlines (crossing / kink inspection)', cols: 8, size: 210, cells });
+    }, NEW);
+    await sheetShot(page, '09a-new-motions-outlines');
+    await page.evaluate(() => {
+      const cells = [];
+      for (const lookUp of [0, 1, -0.5]) {
+        for (const turn of [0, 0.5, 1]) cells.push({ label: `turn=${turn} lookUp=${lookUp}`, state: { turn, lookUp, idleAmount: 0 }, bg: 'gif' });
+      }
+      makeSheet({ title: 'lookUp at any angle — rows: lookUp 0 · 1 · −0.5; cols: turn 0 · 0.5 · 1', cols: 3, size: 300, cells });
+    });
+    await sheetShot(page, '09b-lookup-angles');
+    await page.evaluate(() => {
+      const cells = [];
+      for (const turn of [0, 0.5, 1]) {
+        const eyes = OQ.computeGeometry({ turn, idleAmount: 0 }).eyes;
+        const cx = (eyes[0].cx + eyes[1].cx) / 2;
+        const cy = (eyes[0].cy + eyes[1].cy) / 2;
+        const vb = `${cx - 110} ${cy - 110} 220 220`;
+        for (const smile of [0, 0.35, 0.7, 1]) cells.push({ label: `turn=${turn} smile=${smile}`, state: { turn, smile, idleAmount: 0 }, viewBox: vb, bg: 'gif' });
+      }
+      makeSheet({ title: 'smile zoom (eye region): 0 → 0.35 → 0.7 → 1 (⌒ ⌒), at turn 0 · 0.5 · 1', cols: 4, size: 220, cells });
+    });
+    await sheetShot(page, '09c-smile-zoom');
+  }
+
   if (wanted.includes('standalone')) {
     console.log('standalone svg');
     const svgPage = await browser.newPage({ viewport: { width: 600, height: 600 } });
@@ -446,7 +493,7 @@ async function main() {
     await p2.waitForTimeout(300);
     check((await ui(() => window.oqtopus.time)) > t0, 'index: time advances while playing');
 
-    for (const m of ['idle', 'blink', 'swim', 'showcase', 'turn']) {
+    for (const m of ['idle', 'blink', 'swim', 'showcase', 'lookUp', 'wave', 'curious', 'happy', 'doze', 'turn']) {
       await p2.click(`[data-mode="${m}"]`);
       check(
         await ui((m) => window.oqtopus.mode === m && document.querySelector(`[data-mode="${m}"]`).getAttribute('aria-pressed') === 'true', m),
@@ -469,6 +516,11 @@ async function main() {
     check(await ui(() => window.oqtopus.turnOverride === 0.75 && window.oqtopus.lastState.turn === 0.75), 'index: manual turn override applies');
     await p2.uncheck('#turnOn');
     check(await ui(() => window.oqtopus.turnOverride === null), 'index: releasing override restores auto turn');
+    await p2.check('#lookOn');
+    await p2.fill('#look', '0.8');
+    check(await ui(() => window.oqtopus.lookUpOverride === 0.8 && window.oqtopus.lastState.lookUp === 0.8), 'index: manual look-up override applies');
+    await p2.uncheck('#lookOn');
+    check(await ui(() => window.oqtopus.lookUpOverride === null), 'index: releasing look-up override restores auto');
     await p2.click('#blink');
     check(await ui(() => window.oqtopus.extraBlinks.length > 0), 'index: Blink button triggers a blink');
     await p2.check('#overlay');

@@ -100,6 +100,11 @@
         <button data-mode="blink">Blink</button>
         <button data-mode="turn">Turn</button>
         <button data-mode="swim">Swim</button>
+        <button data-mode="lookUp">Look Up</button>
+        <button data-mode="wave">Wave</button>
+        <button data-mode="curious">Curious</button>
+        <button data-mode="happy">Happy</button>
+        <button data-mode="doze">Doze</button>
       </div>
     </section>
 
@@ -129,6 +134,17 @@
     </section>
 
     <section>
+      <h2>Manual look up</h2>
+      <label class="check" style="margin-bottom:8px"><input id="lookOn" type="checkbox" /> Override look up</label>
+      <div class="row">
+        <span>Down</span>
+        <input id="look" type="range" min="-0.5" max="1" step="0.01" value="0" disabled />
+        <span>Up</span>
+      </div>
+      <div class="row"><span class="hint">lookUp =</span><output id="lookOut">auto</output></div>
+    </section>
+
+    <section>
       <h2>Background</h2>
       <div class="seg" id="bgs">
         <button data-bg="checker" aria-pressed="true">Transparent</button>
@@ -153,7 +169,7 @@
       </div>
     </section>
 
-    <p class="hint">Pure SVG: red &amp; blue cubic-Bézier silhouettes, overlap = blue path clipped by red. Shortcuts: <code>Space</code> play/pause, <code>B</code> blink, <code>1–5</code> modes.</p>
+    <p class="hint">Pure SVG: red &amp; blue cubic-Bézier silhouettes, overlap = blue path clipped by red. Shortcuts: <code>Space</code> play/pause, <code>B</code> blink, <code>1–9</code>, <code>0</code> modes.</p>
   </aside>
 
   <script type="module">
@@ -205,14 +221,24 @@
       };
       $('turnOn').addEventListener('change', syncTurn);
       $('turn').addEventListener('input', syncTurn);
+      const syncLook = () => {
+        const on = $('lookOn').checked;
+        $('look').disabled = !on;
+        anim.setLookUpOverride(on ? Number($('look').value) : null);
+        $('lookOut').textContent = on ? Number($('look').value).toFixed(2) : 'auto';
+      };
+      $('lookOn').addEventListener('change', syncLook);
+      $('look').addEventListener('input', syncLook);
       $('overlay').addEventListener('change', (e) => stage.classList.toggle('show-overlay', e.target.checked));
 
       addEventListener('keydown', (e) => {
         if (e.target.tagName === 'INPUT') return;
         if (e.code === 'Space') { e.preventDefault(); anim.toggle(); syncPlay(); }
         if (e.key === 'b' || e.key === 'B') anim.blink();
-        const n = Number(e.key);
-        if (n >= 1 && n <= MODES.length) setMode(MODES[n - 1]);
+        if (/^[0-9]$/.test(e.key)) {
+          const n = e.key === '0' ? 10 : Number(e.key);
+          if (n <= MODES.length) setMode(MODES[n - 1]);
+        }
       });
 
       const clock = $('clock');

@@ -48,8 +48,10 @@ const KEEP_FRAMES = args.includes('--keep-frames');
 const modesArg = args.filter((a) => !a.startsWith('--'));
 
 /** Frame rate per mode. Every duration × fps is an integer and 100/fps is a whole centisecond. */
-const FPS = { showcase: 20, idle: 25, blink: 25, turn: 25, swim: 25 };
-const MODES = modesArg.length ? modesArg : ['showcase', 'idle', 'blink', 'turn', 'swim'];
+const FPS = { showcase: 20, idle: 25, blink: 25, turn: 25, swim: 25, lookUp: 25, wave: 25, curious: 25, happy: 25, doze: 25 };
+const MODES = modesArg.length ? modesArg : Object.keys(FPS);
+/** samples/oqtopus-<name>.gif (lower-case, e.g. lookUp → oqtopus-lookup.gif). */
+const gifName = (mode) => `oqtopus-${mode.toLowerCase()}.gif`;
 
 function run(cmd, argv, { capture = false } = {}) {
   return new Promise((ok, fail) => {
@@ -379,7 +381,7 @@ async function main() {
     try {
       const t0 = Date.now();
       const count = await renderFrames(page, mode, fps, dir);
-      const file = join(OUT, `oqtopus-${mode}.gif`);
+      const file = join(OUT, gifName(mode));
       await encode(dir, fps, file);
       const info = await probe(file);
       const v = await verify(dir, file, count);
