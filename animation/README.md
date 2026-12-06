@@ -76,6 +76,37 @@ Every loop is seamless.
 
 Tentacle order and clearance are enforced after every channel is applied, so tentacles never cross whatever combination you pass.
 
+## Creating custom animations with AI agents
+
+[`AGENTS.md`](./AGENTS.md) is the guide for AI coding agents working in this
+directory. `CLAUDE.md` imports it, so Claude Code loads it automatically. It
+covers:
+
+- the brand guardrails
+- the `renderState` channels
+- a checklist for adding preset modes
+- tested scripts for one-off SVG and GIF exports
+- the verification steps every change must pass
+
+Start your agent in `animation/` and ask, for example:
+
+```text
+Add a new preset mode `nod` (4 s loop): the character faces front, nods twice
+with a small lookUp dip and a blink on the second nod. Follow AGENTS.md
+Workflow A, add its GIF sample, and run every check in §5.
+```
+
+```text
+Export a one-off 480×480 transparent GIF for a slide: front view, gently
+swaying with lean and gaze, smiling eyes, a 2 s seamless loop. Follow AGENTS.md
+Workflow B. Do not change the preset modes, and save the GIF to ~/Desktop.
+```
+
+```text
+Export a static transparent SVG of the 3/4 view (turn 0.5) looking up
+(lookUp 0.8) with eyes open. Use AGENTS.md Workflow B and show me a preview.
+```
+
 ## Development
 
 ```sh
